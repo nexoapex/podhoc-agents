@@ -1,0 +1,38 @@
+name: Test the Codex marketplace install
+on:
+  pull_request:
+    paths:
+      - '.agents/plugins/marketplace.json'
+      - '.github/workflows/test-codex-marketplace.yml'
+      - 'plugin.json'
+      - 'mcp.json'
+      - 'skills/podhoc/**'
+  push:
+    branches: [main]
+    paths:
+      - '.agents/plugins/marketplace.json'
+      - '.github/workflows/test-codex-marketplace.yml'
+      - 'plugin.json'
+      - 'mcp.json'
+      - 'skills/podhoc/**'
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install Podhoc from the public Git marketplace
+        env:
+          PODHOC_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/codex-cli" --no-audit --no-fund @openai/codex@0.175.0
+          codex="$RUNNER_TEMP/codex-cli/node_modules/.bin/codex"
+          "$codex" plugin marketplace add https://github.com/nexoapex/podhoc-agents --ref "$PODHOC_REVISION" --json
+          "$codex" plugin add podhoc@podhoc-agents --json > "$RUNNER_TEMP/install.json"
+          jq -e '.name == "podhoc" and .marketplaceName == "podhoc-agents"' "$RUNNER_TEMP/install.json"
+          installed_plugin=$(jq -er '.installedPath' "$RUNNER_TEMP/install.json")
+          test -f "$installed_plugin/skills/podhoc/SKILL.md"
+          jq -e '.mcpServers["podhoc-start"].url == "https://api-ext.podhoc.com/v1/mcp/start"' "$installed_plugin/mcp.json"
+          "$codex" plugin list --marketplace podhoc-agents --json

@@ -10,11 +10,13 @@ Choose your client and ask it to call `get_started`.
 | --- | --- |
 | Gemini CLI | `gemini extensions install https://github.com/nexoapex/podhoc-agents --ref v1.2.0` |
 | Claude Code | Run `/plugin marketplace add nexoapex/podhoc-agents`, then `/plugin install podhoc@podhoc-agents`. |
-| Codex CLI | `codex mcp add podhoc-start --url https://api-ext.podhoc.com/v1/mcp/start` |
+| Codex CLI | Run `codex plugin marketplace add nexoapex/podhoc-agents --ref codex-marketplace-v1`, then `codex plugin add podhoc@podhoc-agents`. |
 | GitHub Copilot CLI | `copilot mcp add --transport http podhoc-start https://api-ext.podhoc.com/v1/mcp/start` |
 | VS Code | `code --add-mcp '{"name":"podhoc-start","type":"http","url":"https://api-ext.podhoc.com/v1/mcp/start"}'` |
 | Cursor | [Add the public Podhoc connection](https://cursor.com/install-mcp?name=podhoc-start&config=eyJ1cmwiOiJodHRwczovL2FwaS1leHQucG9kaG9jLmNvbS92MS9tY3Avc3RhcnQifQ%3D%3D). |
 | Other MCP clients | Add `https://api-ext.podhoc.com/v1/mcp/start` as a Streamable HTTP server. |
+
+For a Codex MCP-only connection, run `codex mcp add podhoc-start --url https://api-ext.podhoc.com/v1/mcp/start`.
 
 Install the skill alone with `npx skills add nexoapex/podhoc-agents --skill podhoc`. Connect your MCP client using the public endpoint above, then add your delegated key for podcast tools.
 
