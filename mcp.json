@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "podhoc-start": {
+      "type": "streamable-http",
+      "url": "https://api-ext.podhoc.com/v1/mcp/start"
+    }
+  }
+}

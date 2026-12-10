@@ -1,0 +1,17 @@
+{
+  "name": "podhoc-agents",
+  "owner": {
+    "name": "Nexo Apex SL"
+  },
+  "plugins": [
+    {
+      "name": "podhoc",
+      "source": "./",
+      "version": "1.2.0",
+      "description": "Private podcast generation and owner controls with an approved credit budget"
+    }
+  ],
+  "metadata": {
+    "description": "Official Podhoc agent integration from Nexo Apex SL"
+  }
+}

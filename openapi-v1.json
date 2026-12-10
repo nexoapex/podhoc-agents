@@ -1,0 +1,1635 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Podhoc agent API",
+    "version": "1.2.0",
+    "description": "Owner-scoped Pro API. Agent use requires an owner-approved finite action/credit/expiry grant; MCP enforces it, and grant-bearing REST tokens retain those limits. Rotation preserves spending. Test keys also charge credits: default 2x base; production 3.5x. Read the live quote. Test: 2/min,20/hour,1 concurrent,5 minutes,1 URL,English. Production:30/min,300/hour,5 concurrent. Public HTTPS inputs only; no completion webhooks. Delegated keys must supply max_credits and auto_publish. Unrestricted production keys default public. Subscribed owners can request auto_publish=false. Test creation rejects automatic publication; later visibility changes are a separate operation. A test token is not a publication-isolation boundary. Optional max_credits caps a quote; agents must supply it. Idempotency-Key is required for creation and scoped to owner/token. Reuse identical requests after uncertain responses; do not replace keys. Retrying a receipt does not charge again. Poll test at 240s, production at 15s, then retain the ID and resume later."
+  },
+  "servers": [
+    {
+      "url": "https://api-ext.podhoc.com"
+    },
+    {
+      "url": "https://api-ext.dev.podhoc.com"
+    }
+  ],
+  "security": [
+    {
+      "ApiKey": []
+    }
+  ],
+  "externalDocs": {
+    "url": "https://podhoc.com/integrations/ai-agents/",
+    "description": "Set up Claude Code, Codex or a Streamable HTTP client, create a delegated API key and retrieve an episode."
+  },
+  "paths": {
+    "/v1/podcasts": {
+      "post": {
+        "operationId": "create_podcast",
+        "description": "Spend the quoted owner credits to create audio. The owner must choose visibility. Use auto_publish=false for private audio. Obtain user budget approval first. Reuse the same idempotency_key after an uncertain response; never retry with a new key.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "description": "Save a new key before the first creation. Retry an uncertain result with the same key, token and identical request.",
+            "example": "59c54de4-fdf8-49b3-8ef5-2b7ea26c22ae"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Insufficient credits; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict, quote changed, or podcast not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Durable generation receipt; queue delivery may still be pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "podcast_id": "2bf92256-8562-4878-9dfe-c35e91071988",
+                    "status": "requested",
+                    "estimated_duration_minutes": 5,
+                    "credits_charged": 72
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "urls": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 9,
+                      "maxLength": 4096,
+                      "pattern": "^https://"
+                    }
+                  },
+                  "language": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "target_duration_minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "style": {
+                    "type": "string",
+                    "default": "deep_dive",
+                    "enum": [
+                      "deep_dive",
+                      "critique",
+                      "didactic",
+                      "debate",
+                      "feynman_technique",
+                      "simplified_explanation",
+                      "pedagogical_framework",
+                      "alchemist_formula",
+                      "references_recall"
+                    ],
+                    "description": "Podcast style. 'references_recall' requires a Creator or Pro plan and returns 403 TIER_FEATURE_BLOCKED otherwise. An unrecognised value returns 400 INVALID_STYLE."
+                  },
+                  "voice_config": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["voice_count", "voices"],
+                    "properties": {
+                      "voice_count": {
+                        "type": "integer",
+                        "enum": [1, 2]
+                      },
+                      "voices": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["speaker1"],
+                        "properties": {
+                          "speaker1": {
+                            "type": "string",
+                            "enum": [
+                              "Achernar",
+                              "Achird",
+                              "Algenib",
+                              "Algieba",
+                              "Alnilam",
+                              "Aoede",
+                              "Autonoe",
+                              "Callirrhoe",
+                              "Charon",
+                              "Despina",
+                              "Enceladus",
+                              "Erinome",
+                              "Fenrir",
+                              "Gacrux",
+                              "Iapetus",
+                              "Kore",
+                              "Laomedeia",
+                              "Leda",
+                              "Orus",
+                              "Puck",
+                              "Pulcherrima",
+                              "Rasalgethi",
+                              "Sadachbia",
+                              "Sadaltager",
+                              "Schedar",
+                              "Sulafat",
+                              "Umbriel",
+                              "Vindemiatrix",
+                              "Zephyr",
+                              "Zubenelgenubi"
+                            ]
+                          },
+                          "speaker2": {
+                            "type": "string",
+                            "enum": [
+                              "Achernar",
+                              "Achird",
+                              "Algenib",
+                              "Algieba",
+                              "Alnilam",
+                              "Aoede",
+                              "Autonoe",
+                              "Callirrhoe",
+                              "Charon",
+                              "Despina",
+                              "Enceladus",
+                              "Erinome",
+                              "Fenrir",
+                              "Gacrux",
+                              "Iapetus",
+                              "Kore",
+                              "Laomedeia",
+                              "Leda",
+                              "Orus",
+                              "Puck",
+                              "Pulcherrima",
+                              "Rasalgethi",
+                              "Sadachbia",
+                              "Sadaltager",
+                              "Schedar",
+                              "Sulafat",
+                              "Umbriel",
+                              "Vindemiatrix",
+                              "Zephyr",
+                              "Zubenelgenubi"
+                            ]
+                          },
+                          "narrator": {
+                            "type": "string",
+                            "enum": [
+                              "Achernar",
+                              "Achird",
+                              "Algenib",
+                              "Algieba",
+                              "Alnilam",
+                              "Aoede",
+                              "Autonoe",
+                              "Callirrhoe",
+                              "Charon",
+                              "Despina",
+                              "Enceladus",
+                              "Erinome",
+                              "Fenrir",
+                              "Gacrux",
+                              "Iapetus",
+                              "Kore",
+                              "Laomedeia",
+                              "Leda",
+                              "Orus",
+                              "Puck",
+                              "Pulcherrima",
+                              "Rasalgethi",
+                              "Sadachbia",
+                              "Sadaltager",
+                              "Schedar",
+                              "Sulafat",
+                              "Umbriel",
+                              "Vindemiatrix",
+                              "Zephyr",
+                              "Zubenelgenubi"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "tts_model": {
+                    "type": "string",
+                    "enum": ["gemini-2.5-flash-tts"]
+                  },
+                  "custom_focus": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "max_credits": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "auto_publish": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Delegated keys must choose visibility explicitly. Unrestricted production keys default public. Pro owners may explicitly request false. Test requests remain private; true is rejected."
+                  },
+                  "source_weights": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  }
+                },
+                "required": ["urls"],
+                "additionalProperties": false
+              },
+              "example": {
+                "urls": ["https://science.nasa.gov/moon/facts/"],
+                "language": "en",
+                "target_duration_minutes": 5,
+                "voice_config": {
+                  "voice_count": 1,
+                  "voices": {
+                    "speaker1": "Kore"
+                  }
+                },
+                "auto_publish": false,
+                "max_credits": 72
+              }
+            }
+          },
+          "description": "One to twenty permitted public HTTPS sources. Use the approved estimate's data.final_credits as max_credits and choose visibility explicitly."
+        }
+      },
+      "get": {
+        "operationId": "list_podcasts",
+        "description": "List the agent owner's podcasts (paginated).",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "description": "One-based page in the owner's newest-first episode list.",
+            "example": 1
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Number of episodes per page, up to 50. Use data.total to decide whether to fetch another page.",
+            "example": 20
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requested",
+                "enqueued",
+                "processing",
+                "completed",
+                "failed",
+                "cancelled"
+              ]
+            },
+            "description": "Optional generation-state filter. Use completed to find audio ready to retrieve.",
+            "example": "completed"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "podcasts": [],
+                    "total": 0,
+                    "page": 1,
+                    "limit": 20
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/podcasts/{podcast_id}/status": {
+      "get": {
+        "operationId": "get_podcast_status",
+        "description": "Poll the generation status (and progress %) of a podcast.",
+        "parameters": [
+          {
+            "name": "podcast_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID from data.podcast_id on an owner-authorized creation receipt.",
+            "example": "2bf92256-8562-4878-9dfe-c35e91071988"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "podcast_id": "2bf92256-8562-4878-9dfe-c35e91071988",
+                    "status": "completed",
+                    "progress": 100,
+                    "started_at": "2026-12-02T09:00:00Z",
+                    "credits_refunded": 0
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/podcasts/{podcast_id}": {
+      "get": {
+        "operationId": "get_podcast",
+        "description": "Get full details for a podcast (status, language, metadata).",
+        "parameters": [
+          {
+            "name": "podcast_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID from data.podcast_id on an owner-authorized creation receipt.",
+            "example": "2bf92256-8562-4878-9dfe-c35e91071988"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "podcast_id": "2bf92256-8562-4878-9dfe-c35e91071988",
+                    "status": "completed",
+                    "language": "en",
+                    "duration_minutes": 5,
+                    "credits_consumed": 72,
+                    "style": "deep_dive",
+                    "metadata": {},
+                    "auto_publish": false
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_podcast",
+        "description": "Delete an owned episode and revoke public access. Only call after explicit user deletion instructions.",
+        "parameters": [
+          {
+            "name": "podcast_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID from data.podcast_id on an owner-authorized creation receipt.",
+            "example": "2bf92256-8562-4878-9dfe-c35e91071988"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "deleted": true,
+                    "podcast_id": "2bf92256-8562-4878-9dfe-c35e91071988",
+                    "cleanup_status": "pending"
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/podcasts/{podcast_id}/download": {
+      "get": {
+        "operationId": "get_podcast_download",
+        "description": "Get a presigned download URL for a completed podcast's audio.",
+        "parameters": [
+          {
+            "name": "podcast_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID from data.podcast_id on an owner-authorized creation receipt.",
+            "example": "2bf92256-8562-4878-9dfe-c35e91071988"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "download_url": "https://example.com/temporary-episode.mp3",
+                    "format": "mp3",
+                    "expires_at": "2026-12-02T10:00:00Z",
+                    "duration_seconds": 300
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "If the episode is still generating, keep the existing podcast_id and poll its status. Request a fresh link once completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/estimate-cost": {
+      "get": {
+        "operationId": "estimate_credits",
+        "description": "Estimate the credit cost of a generation (with the caller's multiplier).",
+        "parameters": [
+          {
+            "name": "duration_minutes",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 120
+            },
+            "description": "Requested episode length in minutes. Test keys permit at most five minutes.",
+            "example": 5
+          },
+          {
+            "name": "source_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "description": "Number of input URLs you will submit. Test keys allow one; production allows up to 20.",
+            "example": 1
+          },
+          {
+            "name": "voice_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [1, 2]
+            },
+            "description": "Number of narrators selected for the episode. Match the creation voice configuration.",
+            "example": 1
+          },
+          {
+            "name": "has_custom_weights",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Set true only when the production creation request supplies custom source weights.",
+            "example": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "base_credits": 36,
+                    "credit_multiplier": 2,
+                    "final_credits": 72,
+                    "breakdown": {},
+                    "formula": "36 x 2 multiplier = 72"
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/credits": {
+      "get": {
+        "operationId": "get_credit_balance",
+        "description": "Get the agent owner's current credit balance and tier.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "credits": 220,
+                    "tier": "pro"
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/podcasts/{podcast_id}/visibility": {
+      "patch": {
+        "operationId": "set_podcast_visibility",
+        "description": "Publish or retract an owned completed episode. Publication makes its audio and derived content public and requires separate explicit user intent and rights confirmation. Free output is public; retracting requires an active subscription.",
+        "parameters": [
+          {
+            "name": "podcast_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID from data.podcast_id on an owner-authorized creation receipt.",
+            "example": "2bf92256-8562-4878-9dfe-c35e91071988"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Retraction requires a privacy-eligible subscription. Ask the owner to verify plan eligibility.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The episode must complete before it can be published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["is_public"],
+                "properties": {
+                  "is_public": {
+                    "type": "boolean"
+                  },
+                  "rights_confirmed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/usage": {
+      "get": {
+        "operationId": "get_account_usage",
+        "description": "Read the owner’s total API usage and usage in the past 24 hours.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success or idempotent receipt replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "total_requests": 12,
+                    "total_credits_used": 72,
+                    "last_24h_requests": 3,
+                    "last_24h_credits": 0
+                  },
+                  "meta": {
+                    "request_id": "c1bbaeca-ceaa-436c-ac61-c21eae23318b"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request; no new charge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid X-Api-Key. Ask the owner to check the delegated key in /account/api-access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan, delegation, budget or test-token restriction. Check the owner-approved actions and limit before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owned resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or concurrency limit. Honor the Retry-After header when supplied and resume the same request after that window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uncertain server error; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; preserve creation key and reconcile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "Supply the owner-approved delegated key using a secret environment variable. Use read for estimates and retrieval, generate for creation, publish for public visibility and delete only for explicit owner deletion."
+      }
+    },
+    "schemas": {
+      "Envelope": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "False means read error.code and preserve any existing job receipt."
+          },
+          "data": {
+            "type": "object",
+            "description": "Successful operation result. Quote final_credits before creation, keep podcast_id from the receipt, then poll status until completed before requesting a fresh download_url."
+          },
+          "meta": {
+            "type": "object"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable recovery code such as INSUFFICIENT_CREDITS, QUOTE_CHANGED, TOKEN_GRANT_DENIED or IDEMPOTENCY_CONFLICT."
+              },
+              "message": {
+                "type": "string",
+                "description": "Displayable summary. The owner must authorize top-ups and changes to a grant or quote."
+              },
+              "details": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-podhoc-mcp": {
+    "onboarding": "https://api-ext.podhoc.com/v1/mcp/start",
+    "authenticated": "https://api-ext.podhoc.com/v1/mcp",
+    "transport": "streamable-http"
+  },
+  "x-podhoc-voices": [
+    {
+      "id": "Achernar",
+      "label": "Achernar"
+    },
+    {
+      "id": "Achird",
+      "label": "Achird"
+    },
+    {
+      "id": "Algenib",
+      "label": "Algenib"
+    },
+    {
+      "id": "Algieba",
+      "label": "Algieba"
+    },
+    {
+      "id": "Alnilam",
+      "label": "Alnilam"
+    },
+    {
+      "id": "Aoede",
+      "label": "Aoede"
+    },
+    {
+      "id": "Autonoe",
+      "label": "Autonoe"
+    },
+    {
+      "id": "Callirrhoe",
+      "label": "Callirrhoe"
+    },
+    {
+      "id": "Charon",
+      "label": "Charon"
+    },
+    {
+      "id": "Despina",
+      "label": "Despina"
+    },
+    {
+      "id": "Enceladus",
+      "label": "Enceladus"
+    },
+    {
+      "id": "Erinome",
+      "label": "Erinome"
+    },
+    {
+      "id": "Fenrir",
+      "label": "Fenrir"
+    },
+    {
+      "id": "Gacrux",
+      "label": "Gacrux"
+    },
+    {
+      "id": "Iapetus",
+      "label": "Iapetus"
+    },
+    {
+      "id": "Kore",
+      "label": "Kore"
+    },
+    {
+      "id": "Laomedeia",
+      "label": "Laomedeia"
+    },
+    {
+      "id": "Leda",
+      "label": "Leda"
+    },
+    {
+      "id": "Orus",
+      "label": "Orus"
+    },
+    {
+      "id": "Puck",
+      "label": "Puck"
+    },
+    {
+      "id": "Pulcherrima",
+      "label": "Pulcherrima"
+    },
+    {
+      "id": "Rasalgethi",
+      "label": "Rasalgethi"
+    },
+    {
+      "id": "Sadachbia",
+      "label": "Sadachbia"
+    },
+    {
+      "id": "Sadaltager",
+      "label": "Sadaltager"
+    },
+    {
+      "id": "Schedar",
+      "label": "Schedar"
+    },
+    {
+      "id": "Sulafat",
+      "label": "Sulafat"
+    },
+    {
+      "id": "Umbriel",
+      "label": "Umbriel"
+    },
+    {
+      "id": "Vindemiatrix",
+      "label": "Vindemiatrix"
+    },
+    {
+      "id": "Zephyr",
+      "label": "Zephyr"
+    },
+    {
+      "id": "Zubenelgenubi",
+      "label": "Zubenelgenubi"
+    }
+  ]
+}
