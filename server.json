@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.nexoapex/podhoc",
+  "title": "Podhoc",
+  "description": "Create podcasts from source material, check credit quotes and manage your Podhoc episodes.",
+  "repository": {
+    "url": "https://github.com/nexoapex/podhoc-agents",
+    "source": "github",
+    "id": "1491578248"
+  },
+  "version": "1.2.0",
+  "websiteUrl": "https://podhoc.com/integrations/ai-agents/",
+  "icons": [
+    {
+      "src": "https://podhoc.com/images/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "180x180"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api-ext.podhoc.com/v1/mcp",
+      "headers": [
+        {
+          "name": "X-Api-Key",
+          "description": "Owner-issued delegated key from https://app.podhoc.com/account/api-access",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

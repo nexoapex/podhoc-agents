@@ -1,0 +1,24 @@
+{
+  "name": "podhoc",
+  "version": "1.2.0",
+  "description": "Get started with Podhoc or create podcasts from your sources with an owner-issued key.",
+  "author": {
+    "name": "Nexo Apex SL"
+  },
+  "homepage": "https://podhoc.com/integrations/ai-agents/",
+  "license": "MIT",
+  "mcpServers": "./clients/cursor-mcp.json",
+  "variables": {
+    "type": "object",
+    "properties": {
+      "PODHOC_API_KEY": {
+        "type": "string",
+        "title": "Podhoc delegated key",
+        "description": "Use a scoped key granted by the owner of the Podhoc Pro account."
+      }
+    },
+    "required": [
+      "PODHOC_API_KEY"
+    ]
+  }
+}

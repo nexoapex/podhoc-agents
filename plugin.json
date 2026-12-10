@@ -1,0 +1,12 @@
+{
+  "name": "podhoc",
+  "version": "1.2.0",
+  "description": "Create private Podhoc learning podcasts with an approved credit budget; manage only the account owner’s episodes.",
+  "author": {
+    "name": "Nexo Apex SL"
+  },
+  "homepage": "https://podhoc.com/integrations/ai-agents/",
+  "license": "MIT",
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "repository": "https://github.com/nexoapex/podhoc-agents"
+}
